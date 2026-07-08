@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+    <title>Exposed · 数字赤裸实录</title>
+    <link rel="stylesheet" href="styles/main.css" />
+  </head>
+  <body data-step="step-1">
+    <div id="app">
+      <header class="app-header">
+        <h1 class="brand">Exposed</h1>
+        <p class="subtitle">数字赤裸实录</p>
+      </header>
+
+      <main id="stage">
+        <section id="step-1" class="step step-splash is-active">
+          <div class="splash-logo">Exposed</div>
+          <p class="splash-subtitle">数字赤裸实录</p>
+          <p class="splash-tagline">你打开了它。它已经知道以下这些。</p>
+          <button id="start-btn" class="btn-primary" type="button">开始</button>
+        </section>
+
+        <section id="step-2" class="step step-scan">
+          <div class="scan-stage" id="scan-stage">
+            <svg class="fingerprint-svg" viewBox="0 0 120 140" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <g fill="none" stroke="#c4a882" stroke-width="1.4" stroke-linecap="round">
+                <path d="M60 16 C 36 16, 20 34, 20 62 C 20 90, 32 112, 50 124" />
+                <path d="M60 16 C 84 16, 100 34, 100 62 C 100 90, 88 112, 70 124" />
+                <path d="M60 26 C 42 26, 30 40, 30 62 C 30 84, 40 102, 54 114" />
+                <path d="M60 26 C 78 26, 90 40, 90 62 C 90 84, 80 102, 66 114" />
+                <path d="M60 36 C 48 36, 40 46, 40 62 C 40 78, 48 92, 58 102" />
+                <path d="M60 36 C 72 36, 80 46, 80 62 C 80 78, 72 92, 62 102" />
+                <path d="M60 46 C 54 46, 50 52, 50 62 C 50 72, 54 82, 60 88" />
+                <path d="M60 46 C 66 46, 70 52, 70 62 C 70 72, 66 82, 60 88" />
+                <path d="M60 56 C 58 58, 58 64, 60 70 C 62 76, 62 80, 60 82" />
+              </g>
+            </svg>
+            <div class="scan-line"></div>
+          </div>
+          <p class="scan-text" id="scan-text">正在读取你的系统…</p>
+          <div class="phase-done" id="scan-done" hidden>
+            <div class="phase-done-mark" aria-hidden="true">✓</div>
+            <p class="phase-done-text">读完了。你的系统画像已经在这里。</p>
+            <button id="scan-continue-btn" class="btn-primary" type="button">看看它读到了什么 →</button>
+          </div>
+        </section>
+
+        <section id="step-3" class="step step-reveal">
+          <div class="tcc-notice" id="tcc-notice">
+            <span class="tcc-notice-text">部分数据你的系统没让读取——那是操作系统的隐私保护。我们没有绕过它。</span>
+            <button class="tcc-notice-close" id="tcc-notice-close" type="button" aria-label="关闭提示">×</button>
+          </div>
+          <div class="reveal-layout">
+            <div class="ruler" aria-hidden="true"><div class="ruler-fill"></div></div>
+            <div class="cards-stream" id="cards-stream"></div>
+          </div>
+          <div class="reveal-counter" id="reveal-counter">已交出 0/0 项</div>
+          <div class="phase-done" id="reveal-done" hidden>
+            <div class="phase-done-mark" aria-hidden="true">✓</div>
+            <p class="phase-done-text">你的设备已交出全部 <span id="reveal-done-count">0</span> 项</p>
+            <button id="reveal-continue-btn" class="btn-primary" type="button">查看摘要 →</button>
+          </div>
+        </section>
+
+        <section id="step-4" class="step step-summary">
+          <div class="summary-number" id="summary-count">0</div>
+          <div class="summary-unit">data points</div>
+          <p class="summary-tagline">0 次授权 · 全部暴露 · 哪些可以离开这台机器，由你决定。</p>
+          <div class="fingerprint-wrap" id="fingerprint-wrap" aria-label="设备指纹条形码"></div>
+          <p class="fingerprint-caption">设备指纹 · SHA-256 · 前 16 字节</p>
+          <button id="to-report-btn" class="btn-primary step-summary-cta" type="button">查看报告选项</button>
+        </section>
+
+        <section id="step-5" class="step step-report">
+          <h2 class="step-title">报告</h2>
+          <p class="step-hint">选择一份报告。</p>
+          <p class="report-not-ready" id="report-not-ready" hidden>还没采集完。稍等再选报告。</p>
+          <div class="report-mode-grid" id="report-mode-grid">
+            <article class="report-mode-card is-default" id="mode-local-card">
+              <h3 class="report-mode-name">
+                本地速览报告
+                <span class="report-mode-badge">推荐</span>
+              </h3>
+              <ul class="report-mode-features">
+                <li>离线 · 数据不离开本机</li>
+                <li>规则引擎生成 · 即时返回</li>
+                <li>评分可复现</li>
+              </ul>
+              <button id="report-local-btn" class="btn-primary" type="button" disabled>生成</button>
+            </article>
+            <article class="report-mode-card" id="mode-ai-card">
+              <h3 class="report-mode-name">深度 AI 分析</h3>
+              <ul class="report-mode-features">
+                <li>上传至 DeepSeek（经代理）</li>
+                <li>字段级同意 · 你决定传什么</li>
+                <li>AI 深度推断 · 评分主观</li>
+              </ul>
+              <button id="report-ai-btn" class="btn-primary" type="button" disabled>配置并生成</button>
+            </article>
+          </div>
+
+          <div class="report-output" id="report-output" hidden>
+            <div class="report-output-header">
+              <span class="report-source-tag" id="report-source-tag"></span>
+              <button class="btn-ghost report-back-btn" id="report-back-btn" type="button" hidden>返回选择</button>
+            </div>
+            <div class="report-structured" id="report-structured"></div>
+            <div class="report-markdown" id="report-markdown"></div>
+            <div class="report-output-actions">
+              <button id="report-continue-btn" class="btn-primary" type="button" hidden>继续 → 收尾</button>
+            </div>
+          </div>
+        </section>
+
+        <section id="step-6" class="step step-finale">
+          <h2 class="finale-main" id="finale-main">这台电脑知道你太多。</h2>
+          <p class="finale-sub">而你刚才点了“打开”。</p>
+          <p class="finale-ai-extra" id="finale-ai-extra" hidden>以及——你把其中一部分，告诉了 AI。</p>
+          <button id="restart-btn" class="btn-primary" type="button">重新开始</button>
+          <p class="finale-foot">关闭即消失。</p>
+        </section>
+      </main>
+    </div>
+
+    <div id="privacy-modal" class="modal-overlay">
+      <div class="modal-card">
+        <h2 class="modal-title">Exposed 隐私声明</h2>
+        <p class="modal-intro">
+          本应用在本地读取你电脑上的系统信息，用于隐私教育演示。你有两种报告模式可选：
+        </p>
+
+        <div class="modal-section">
+          <h3 class="section-name">本地速览报告（推荐）</h3>
+          <p class="section-text">
+            所有数据都留在本机。规则引擎离线生成报告，不向任何服务器发送任何数据。
+          </p>
+        </div>
+
+        <div class="modal-section">
+          <h3 class="section-name">深度 AI 分析</h3>
+          <p class="section-text">
+            你将逐项选择哪些数据发送给 DeepSeek AI 分析。高敏感数据默认不勾选，需要你主动授权才会发送。数据经后端代理转发，代理不记录请求内容。
+          </p>
+        </div>
+
+        <p class="modal-foot">
+          本应用不向硬盘写入任何数据，关闭即消失。你可以随时关闭它，停止一切数据流动。
+        </p>
+
+        <button id="privacy-ack-btn" class="btn-primary" type="button">我已了解并继续</button>
+      </div>
+    </div>
+
+    <div id="consent-modal" class="modal-overlay is-hidden">
+      <div class="modal-card consent-card">
+        <h2 class="modal-title">字段级同意</h2>
+        <p class="modal-intro">
+          即将把以下数据发送至 DeepSeek（经后端代理）。你可以取消勾选任意字段——未勾选的字段会以“用户未授权”占位传入 AI。取消勾选不影响报告生成，但会降低该部分的分析深度。
+        </p>
+        <div class="consent-groups" id="consent-groups"></div>
+        <label class="consent-ack">
+          <input type="checkbox" id="consent-ack-check" />
+          <span>我已阅读并理解：以上数据将被发送至 DeepSeek API（中国境内服务器），DeepSeek 可能根据其服务条款记录请求内容。</span>
+        </label>
+        <div class="consent-actions">
+          <button id="consent-cancel-btn" class="btn-ghost" type="button">取消</button>
+          <button id="consent-generate-btn" class="btn-primary" type="button" disabled>生成报告（已勾选 0 项）</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="scripts/fingerprint.js"></script>
+    <script src="scripts/data-cards.js"></script>
+    <script src="scripts/markdown-lite.js"></script>
+    <script src="scripts/report-renderer.js"></script>
+    <script src="scripts/steps.js"></script>
+    <script src="scripts/consent-modal.js"></script>
+    <script src="scripts/main.js"></script>
+  </body>
+</html>
