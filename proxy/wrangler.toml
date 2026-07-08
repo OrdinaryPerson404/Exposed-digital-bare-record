@@ -1,0 +1,15 @@
+name = "exposed-proxy"
+main = "worker.js"
+compatibility_date = "2024-09-01"
+
+# Non-secret config can live here under [vars].
+# DEEPSEEK_API_KEY and PROXY_TOKEN are secrets — set them with `wrangler secret put`,
+# do NOT commit them to this file.
+
+[vars]
+# (no secrets here)
+
+# Optional: bind a KV namespace to back the rate limiter for global accuracy.
+# [[kv_namespaces]]
+# binding = "RATE_LIMIT_KV"
+# id = "your-kv-namespace-id"
