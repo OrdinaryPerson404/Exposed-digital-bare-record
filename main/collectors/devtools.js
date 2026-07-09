@@ -1,15 +1,5 @@
 const { createDataPoint, CATEGORY, SENSITIVITY } = require('../../shared/types');
-const util = require('util');
-const exec = util.promisify(require('child_process').exec);
-
-async function runCmd(cmd, opts = {}) {
-  try {
-    const { stdout, stderr } = await exec(cmd, { windowsHide: true, ...opts });
-    return { ok: true, stdout: (stdout || '').trim(), stderr: (stderr || '').trim() };
-  } catch (err) {
-    return { ok: false, stdout: '', stderr: '', err };
-  }
-}
+const { runShell } = require('../utils/exec');
 
 function firstLine(text) {
   if (!text) return '';
@@ -17,40 +7,40 @@ function firstLine(text) {
 }
 
 async function getPythonVersion() {
-  let r = await runCmd('python3 --version');
-  if (!r.ok || !r.stdout) r = await runCmd('python --version');
-  if (!r.ok || !r.stdout) r = await runCmd('py --version');
+  let r = await runShell('python3 --version');
+  if (!r.ok || !r.stdout) r = await runShell('python --version');
+  if (!r.ok || !r.stdout) r = await runShell('py --version');
   if (!r.ok || !r.stdout) return '';
   return firstLine(r.stdout);
 }
 
 async function getJavaVersion() {
-  const r = await runCmd('java -version');
+  const r = await runShell('java -version');
   if (!r.ok) return '';
   const text = (r.stderr || r.stdout || '').trim();
   return firstLine(text);
 }
 
 async function getGitVersion() {
-  const r = await runCmd('git --version');
+  const r = await runShell('git --version');
   if (!r.ok) return '';
   return firstLine(r.stdout);
 }
 
 async function getDockerVersion() {
-  const r = await runCmd('docker --version');
+  const r = await runShell('docker --version');
   if (!r.ok) return '';
   return firstLine(r.stdout);
 }
 
 async function getDockerContainerCount() {
   if (process.platform === 'win32') {
-    const r = await runCmd('docker ps -q | find /c /v ""', { shell: 'cmd.exe' });
+    const r = await runShell('docker ps -q | find /c /v ""', { shell: 'cmd.exe' });
     if (!r.ok) return -1;
     const n = parseInt(r.stdout, 10);
     return Number.isFinite(n) ? n : -1;
   }
-  const r = await runCmd('docker ps -q | wc -l');
+  const r = await runShell('docker ps -q | wc -l');
   if (!r.ok) return -1;
   const n = parseInt(r.stdout, 10);
   return Number.isFinite(n) ? n : -1;
@@ -58,25 +48,25 @@ async function getDockerContainerCount() {
 
 async function getDockerImageCount() {
   if (process.platform === 'win32') {
-    const r = await runCmd('docker images -q | find /c /v ""', { shell: 'cmd.exe' });
+    const r = await runShell('docker images -q | find /c /v ""', { shell: 'cmd.exe' });
     if (!r.ok) return -1;
     const n = parseInt(r.stdout, 10);
     return Number.isFinite(n) ? n : -1;
   }
-  const r = await runCmd('docker images -q | wc -l');
+  const r = await runShell('docker images -q | wc -l');
   if (!r.ok) return -1;
   const n = parseInt(r.stdout, 10);
   return Number.isFinite(n) ? n : -1;
 }
 
 async function getNpmVersion() {
-  const r = await runCmd('npm --version');
+  const r = await runShell('npm --version');
   if (!r.ok) return '';
   return firstLine(r.stdout);
 }
 
 async function getPnpmVersion() {
-  const r = await runCmd('pnpm --version');
+  const r = await runShell('pnpm --version');
   if (!r.ok) return '';
   return firstLine(r.stdout);
 }
@@ -98,7 +88,7 @@ module.exports = {
         displayValue: process.version,
         sensitivity: SENSITIVITY.LOW,
         sourceApi: 'process.version',
-        explanation: '这个应用自报了它内置的 Node.js 运行时版本。它反映桌面应用背后的 JS 后端能力。',
+        explanation: 'Node.js 版本——你的技术栈一目了然。正在用 Node 18 的人，很可能在维护现代化项目；还在用 Node 10 的人，可能在维护遗留系统。',
       })
     );
 
@@ -113,7 +103,7 @@ module.exports = {
           displayValue: py ? py : '未检测',
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'python3 --version / python --version',
-          explanation: '你的系统自报了 Python 解释器的版本。它暗示你是否在做数据、AI 或脚本类开发。',
+          explanation: 'Python 版本——你的技术栈一目了然。正在用 Python 3.11 的人，很可能在搞数据或 AI；还在用 Python 2.7 的人，可能在维护遗留系统。',
         })
       );
     } catch {
@@ -142,7 +132,7 @@ module.exports = {
           displayValue: java ? java : '未检测',
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'java -version (stderr)',
-          explanation: '你的系统自报了 Java（JRE/JDK）的版本。顺带一提，java -version 的输出走的是 stderr——不是 stdout。',
+          explanation: 'Java 版本——你的技术栈一目了然。正在用 Java 17 的人，很可能在维护现代化项目；版本越旧，越可能在维护遗留系统。',
         })
       );
     } catch {
@@ -171,7 +161,7 @@ module.exports = {
           displayValue: git ? git : '未检测',
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'git --version',
-          explanation: '你的系统自报了 Git 版本。绝大多数开发者的机器都装了它——它几乎是开发环境的出厂配置。',
+          explanation: 'Git 版本——绝大多数开发者的机器都装了它，它几乎是开发环境的出厂配置。',
         })
       );
     } catch {
@@ -200,7 +190,7 @@ module.exports = {
           displayValue: docker ? docker : '未检测（未安装或未运行）',
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'docker --version',
-          explanation: '你的系统自报了 Docker 是否安装。Docker 常被用于容器化开发、跑数据库与服务。',
+          explanation: 'Docker 版本——暗示你接触容器技术。有 Docker 的人，说明你已经把容器化作为日常工具。',
         })
       );
     } catch {
@@ -229,8 +219,7 @@ module.exports = {
           displayValue: n >= 0 ? `${n} 个` : '未检测',
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'docker ps -q | wc -l',
-          explanation:
-            '你的系统自报了正在运行的 Docker 容器数量。它暴露你机器上正在跑哪些服务——数据库、Redis、Kafka，之类。',
+          explanation: 'Docker 当前运行的容器数——暴露你在跑哪些服务（数据库、缓存、微服务）。正在跑 MySQL、Redis、Nginx 容器的你，大概率在做 Web 开发或微服务部署。',
         })
       );
     } catch {
@@ -259,7 +248,7 @@ module.exports = {
           displayValue: n >= 0 ? `${n} 个` : '未检测',
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'docker images -q | wc -l',
-          explanation: '你的系统自报了本地缓存的 Docker 镜像数量。镜像列表能反映你的常用技术栈——postgres、nginx、node，之类。',
+          explanation: 'Docker 镜像数——你拉取的镜像列表能反映你的常用技术栈——postgres、nginx、node，之类。',
         })
       );
     } catch {
@@ -291,7 +280,7 @@ module.exports = {
           displayValue: display,
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'npm --version / pnpm --version',
-          explanation: '你的系统自报了 Node 生态的包管理器版本。pnpm 是可选的——没装就只展示 npm。',
+          explanation: 'npm、pnpm 的版本——包管理器的选择反映团队或个人的技术偏好。用 pnpm 的人往往更追求性能和磁盘效率；用 yarn 的人可能习惯了 Facebook 生态。',
         })
       );
     } catch {

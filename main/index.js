@@ -2,14 +2,21 @@ const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
 const { StateMachine } = require('./state-machine');
 const { registerIpcHandlers } = require('./ipc-handlers');
+const { registerSettingsHandlers } = require('./ipc-settings');
+const { registerReportsHandlers } = require('./ipc-reports');
+const { registerChatHandlers } = require('./ipc-chat');
+const { registerImageHandlers } = require('./ipc-image');
 const { IPC_CHANNELS, APP_STATE } = require('../shared/types');
+const { setAppStartTime } = require('./utils/app-start-time');
+
+setAppStartTime(Date.now());
 
 let mainWindow = null;
 const stateMachine = new StateMachine(APP_STATE.INIT);
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1200,
+    width: 1400,
     height: 800,
     minWidth: 900,
     minHeight: 600,
@@ -44,6 +51,10 @@ function broadcastStateChange({ from, to }) {
 
 function bootstrap() {
   registerIpcHandlers({ stateMachine, getMainWindow: () => mainWindow });
+  registerSettingsHandlers();
+  registerReportsHandlers();
+  registerChatHandlers({ getMainWindow: () => mainWindow });
+  registerImageHandlers({ getMainWindow: () => mainWindow });
   stateMachine.onEnter(broadcastStateChange);
   createWindow();
   // 窗口就绪后进入隐私确认态，由渲染进程展示声明 Modal

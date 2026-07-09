@@ -3,8 +3,8 @@
 const DEEPSEEK_URL = 'https://api.deepseek.com/v1/chat/completions';
 const RATE_LIMIT_PER_MIN = 3;
 const RATE_LIMIT_PER_DAY = 50;
+const MAX_PROMPT_BYTES = 50000;
 
-// Per-isolate: not shared across Worker instances. Production should back this with KV / Durable Objects.
 const minuteBuckets = new Map();
 const dayBuckets = new Map();
 
@@ -83,6 +83,9 @@ async function handleAnalyze(request) {
     body && typeof body.requestId === 'string' ? body.requestId : 'unknown';
   if (typeof prompt !== 'string' || prompt.trim().length === 0) {
     return jsonBody({ error: 'invalid_prompt' }, 400);
+  }
+  if (prompt.length > MAX_PROMPT_BYTES) {
+    return jsonBody({ error: 'prompt_too_large', maxBytes: MAX_PROMPT_BYTES }, 413);
   }
 
   const ip =

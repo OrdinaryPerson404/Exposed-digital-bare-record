@@ -71,25 +71,25 @@ const GROUPS = [
 ];
 
 const COMPOSITE_RENDERERS = {
-  memory(pointMap) {
+  memory(pointMap, consentState) {
     const total = pointMap.get('hw.memory.total');
     const usage = pointMap.get('hw.memory.usage');
-    const totalStr = total ? displayOf(total) : '未检测';
-    const usageStr = usage ? displayOf(usage) : '未检测';
+    const totalStr = isChecked(consentState, 'hw.memory.total') && total ? displayOf(total) : MASKED_PLACEHOLDER;
+    const usageStr = isChecked(consentState, 'hw.memory.usage') && usage ? displayOf(usage) : MASKED_PLACEHOLDER;
     return `${usageStr} 使用率 / 总量 ${totalStr}`;
   },
-  disk(pointMap) {
+  disk(pointMap, consentState) {
     const used = pointMap.get('hw.disk.used');
     const usage = pointMap.get('hw.disk.usage');
-    const usedStr = used ? displayOf(used) : '未检测';
-    const usageStr = usage ? displayOf(usage) : '未检测';
+    const usedStr = isChecked(consentState, 'hw.disk.used') && used ? displayOf(used) : MASKED_PLACEHOLDER;
+    const usageStr = isChecked(consentState, 'hw.disk.usage') && usage ? displayOf(usage) : MASKED_PLACEHOLDER;
     return `${usedStr}（${usageStr}）`;
   },
-  runtime(pointMap) {
+  runtime(pointMap, consentState) {
     const node = pointMap.get('devtools.node');
     const python = pointMap.get('devtools.python');
-    const nodeStr = node ? displayOf(node) : '未检测';
-    const pythonStr = python ? displayOf(python) : '未检测';
+    const nodeStr = isChecked(consentState, 'devtools.node') && node ? displayOf(node) : MASKED_PLACEHOLDER;
+    const pythonStr = isChecked(consentState, 'devtools.python') && python ? displayOf(python) : MASKED_PLACEHOLDER;
     return `Node ${nodeStr} / Python ${pythonStr}`;
   },
 };
@@ -111,11 +111,34 @@ function isChecked(consentState, id) {
   return Boolean(consentState && consentState[id] === true);
 }
 
+const MAX_FIELD_LEN = 300;
+const INJECTION_PATTERNS = [
+  /ignore\s+(?:all\s+)?previous\s+instructions?/gi,
+  /disregard\s+(?:the\s+)?above/gi,
+  /(?:^|\n)\s*(?:system|assistant|user)\s*:/gi,
+  /(?:^|\n)\s*#\s*(?:系统|助手|用户)\s*[:：]/g,
+  /```/g,
+];
+
+function sanitizeForPrompt(raw) {
+  let s = String(raw);
+  s = s.replace(/[\r\n\t]/g, ' ');
+  // eslint-disable-next-line no-control-regex
+  s = s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
+  for (const re of INJECTION_PATTERNS) {
+    s = s.replace(re, '[已过滤]');
+  }
+  if (s.length > MAX_FIELD_LEN) {
+    s = s.slice(0, MAX_FIELD_LEN) + '…';
+  }
+  return s;
+}
+
 function displayOf(point) {
   if (!point) return '未检测';
   const dv = point.displayValue;
   if (dv == null || dv === '') return '未检测';
-  return String(dv);
+  return sanitizeForPrompt(dv);
 }
 
 function renderField(field, pointMap, consentState) {
@@ -210,7 +233,7 @@ function buildPrompt(collectResult, consentState) {
   const recognizedApps = [];
   for (const [id, point] of pointMap) {
     if (id.startsWith('proc.app.') && isChecked(consent, id)) {
-      recognizedApps.push({ name: point.value, text: point.explanation });
+      recognizedApps.push({ name: sanitizeForPrompt(point.value), text: sanitizeForPrompt(point.explanation) });
     }
   }
   if (recognizedApps.length > 0) {
@@ -235,6 +258,7 @@ module.exports = {
   buildPrompt,
   buildPointMap,
   anyHighSensitivityChecked,
+  sanitizeForPrompt,
   GROUPS,
   MASKED_PLACEHOLDER,
   NO_IDENTIFIER_NOTE,

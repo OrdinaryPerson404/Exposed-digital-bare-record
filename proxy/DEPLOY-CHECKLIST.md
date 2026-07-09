@@ -19,7 +19,7 @@
 - [ ] `curl -X POST https://<worker-url>/api/analyze -H "X-Proxy-Token: <token>" -H "Content-Type: application/json" -d '{"prompt":"test","requestId":"verify-1"}'` 返回 200 + SSE 流
 - [ ] 不带 token 请求返回 401
 - [ ] 连续 4 次请求，第 4 次返回 429（限流生效）
-- [ ] 运行 `node proxy/stress-test.js` 压测通过
+- [ ] 运行 `node proxy/stress-runner.js` 压测通过
 
 ## 客户端配置
 - [ ] 在 `main/ai/proxy-client-config.js` 中更新 proxyUrl 为部署后的 URL

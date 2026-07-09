@@ -233,11 +233,10 @@ const RULES = [
     weight: 2,
     condition: (g) => {
       const v = g['net.proxy'];
-      if (!v || typeof v !== 'object') return true;
-      return !v.http && !v.https;
+      return !v || typeof v !== 'object';
     },
-    riskLabel: '代理未设置',
-    explanation: '你没有配置代理。你直连出去——真实 IP 暴露给每一个你访问的站点。',
+    riskLabel: '代理状态未知',
+    explanation: '我们没能读取到代理配置——可能意味着检测失败，也可能你确实没有代理。',
     suggestion: '需要藏真实 IP 时，配一个代理。',
   },
 
@@ -633,7 +632,7 @@ function generateReport(collectResult) {
   const hit = evalRules(collectResult || {});
   const radar = buildRadar(hit);
   const sumWeight = hit.reduce((s, r) => s + r.weight, 0);
-  const score = Math.min(100, 30 + sumWeight);
+  const score = Math.min(100, sumWeight);
   const lv = levelOf(score);
   const topRisks = buildTopRisks(hit, collectResult || {});
   const hitRules = hit.map((r) => ({

@@ -36,7 +36,8 @@
     document.querySelectorAll('.step').forEach((el) => el.classList.remove('is-active'));
     const target = document.getElementById(stepId);
     if (target) target.classList.add('is-active');
-    document.body.dataset.step = stepId;
+    var scanPage = document.getElementById('page-scan');
+    if (scanPage) scanPage.setAttribute('data-scan-step', stepId);
   }
 
   function showStepForState(state) {

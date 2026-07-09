@@ -1,0 +1,234 @@
+/* ===== Image Analysis Page =====
+   暗金主题（与 main.css 的 CSS 变量对齐）：
+   --bg #0a0a0a, --text #e8e4df, --muted #a09a92,
+   --accent #c4a882, --border #2a2a2a, --card #141414,
+   --danger #c84a4a. */
+
+/* ----- Drop zone ----- */
+
+.image-drop-zone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--muted);
+  background: var(--card);
+  cursor: pointer;
+  transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
+  user-select: none;
+}
+
+.image-drop-zone:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.image-drop-zone:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.image-drop-zone.is-dragover {
+  border-color: var(--accent);
+  color: var(--text);
+  background: rgba(196, 168, 130, 0.06);
+  box-shadow: 0 0 0 1px rgba(196, 168, 130, 0.25) inset;
+}
+
+.image-drop-icon {
+  width: 40px;
+  height: 40px;
+  color: var(--muted);
+  transition: color 0.18s ease;
+}
+
+.image-drop-zone:hover .image-drop-icon,
+.image-drop-zone.is-dragover .image-drop-icon {
+  color: var(--accent);
+}
+
+.image-drop-text {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: 0.5px;
+  color: var(--text);
+}
+
+.image-drop-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+  max-width: 420px;
+}
+
+/* ----- Preview ----- */
+
+.image-preview-wrap {
+  position: relative;
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.image-preview {
+  max-width: 100%;
+  max-height: 400px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  object-fit: contain;
+  background: var(--bg);
+}
+
+.image-clear-btn {
+  align-self: flex-start;
+}
+
+/* ----- Actions ----- */
+
+.image-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 20px;
+}
+
+.image-actions .btn-primary {
+  max-width: 320px;
+}
+
+/* ----- Result ----- */
+
+.image-result {
+  margin-top: 24px;
+  padding: 20px 24px;
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--accent);
+  border-radius: 2px;
+  background: var(--card);
+  color: var(--text);
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.image-result-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.image-result .report-source-tag {
+  display: inline-block;
+  font-size: 11px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--accent);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 4px 10px;
+  background: rgba(196, 168, 130, 0.06);
+}
+
+.image-result .cards-stream {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+/* Markdown output inside the result stream */
+.image-markdown-output {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.image-markdown-output h2,
+.image-markdown-output h3,
+.image-markdown-output h4 {
+  color: var(--accent);
+  font-weight: 500;
+  letter-spacing: 0.5px;
+  margin: 18px 0 10px;
+}
+
+.image-markdown-output h2 { font-size: 17px; }
+.image-markdown-output h3 { font-size: 15px; }
+.image-markdown-output h4 { font-size: 14px; }
+
+.image-markdown-output p {
+  margin: 8px 0;
+  color: var(--text);
+}
+
+.image-markdown-output ul,
+.image-markdown-output ol {
+  margin: 8px 0;
+  padding-left: 22px;
+}
+
+.image-markdown-output li {
+  margin: 4px 0;
+  color: var(--text);
+}
+
+.image-markdown-output strong {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.image-markdown-output hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 16px 0;
+}
+
+.image-error-line {
+  margin: 0;
+  color: var(--danger, #c84a4a);
+  font-size: 13px;
+}
+
+/* ----- Chat hand-off ----- */
+
+.image-result-chat {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.image-result-chat-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.image-result-chat .btn-ghost {
+  white-space: nowrap;
+}
+
+/* ----- Small screens ----- */
+
+@media (max-width: 640px) {
+  .image-drop-zone {
+    padding: 32px 16px;
+  }
+  .image-result {
+    padding: 16px;
+  }
+}

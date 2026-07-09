@@ -134,7 +134,7 @@ module.exports = {
         displayValue: ifaceSummary,
         sensitivity: SENSITIVITY.MEDIUM,
         sourceApi: 'os.networkInterfaces()',
-        explanation: '你的设备自报了所有网络适配器的名称——物理网卡、虚拟网卡、环回接口都在里面。',
+        explanation: '你的网络接口列表——物理网卡、虚拟网卡、环回接口都在里面。每个接口都是你设备连接世界的一扇门。',
       }),
     );
 
@@ -159,7 +159,7 @@ module.exports = {
         displayValue: localIpDisplay,
         sensitivity: SENSITIVITY.HIGH,
         sourceApi: 'os.networkInterfaces()[*].address (filtered)',
-        explanation: '你的设备自报了它在局域网里的地址。结合子网信息，可以定位它所在的网段。',
+        explanation: '你的内网 IP 地址——它告诉同一网络下的所有设备你在哪个位置，办公室工位还是家里的房间。192.168.1.x 和 10.0.x.x 往往对应不同的网络规模。',
         riskNote: '内网 IP 暴露了网段的形状。配合其他信息，可以用来横向探测你的设备。',
       }),
     );
@@ -200,7 +200,7 @@ module.exports = {
         displayValue: macDisplay,
         sensitivity: SENSITIVITY.HIGH,
         sourceApi: 'os.networkInterfaces()[*].mac',
-        explanation: '你的网卡自报了硬件地址。它通常出厂固定，是设备指纹里最强的标识符之一。',
+        explanation: '你的 MAC 地址——这是出厂时烧录在网卡上的硬件地址，永不改变。重装系统、换 IP 都无法隐藏。它比任何软件 ID 都更持久。',
         riskNote: 'MAC 地址可跨网络追踪你的设备——这项技术叫做 MAC 追踪，不需要任何权限。部分系统已随机化以缓解它。',
       }),
     );
@@ -235,7 +235,7 @@ module.exports = {
           displayValue: ssid || '未检测',
           sensitivity: SENSITIVITY.HIGH,
           sourceApi: 'systeminformation.wifiConnections()',
-          explanation: '你的设备自报了当前连接的无线网络名称。它可以暗示你所在的物理位置。',
+          explanation: '你连接的 WiFi 名称（SSID）——可能是"公司 Wi-Fi"或"家庭网络"，直接暴露你的活动场所。"GoogleGuest"说明你在 Google 园区，"Starbucks WiFi"说明你在咖啡店。',
           riskNote: 'SSID 可能暴露你的家庭或公司名称。配合地理位置，可以用来识别你是谁。',
         }),
       );
@@ -270,7 +270,7 @@ module.exports = {
           displayValue: gateway || '未检测',
           sensitivity: SENSITIVITY.MEDIUM,
           sourceApi: 'systeminformation.networkInterfaces().gateway',
-          explanation: '你的设备自报了访问外部网络时经过的路由器地址。它可以揭示局域网的形状。',
+          explanation: '你的默认网关——勾勒出你的网络拓扑。它和 DNS 服务器一起，甚至能推断你用哪家运营商。',
         }),
       );
     } catch (e) {
@@ -301,7 +301,7 @@ module.exports = {
           displayValue: dnsDisplay,
           sensitivity: SENSITIVITY.MEDIUM,
           sourceApi: 'systeminformation.networkInterfaces().dns / platform CLI',
-          explanation: '你的设备自报了域名解析使用的服务器地址。它可以反映你的 ISP，或是你自定义的解析服务。',
+          explanation: '你的 DNS 服务器——勾勒出你的网络拓扑，甚至能推断你用哪家运营商。114.114.114.114 和 8.8.8.8 的偏好也透露了你的网络习惯。',
           riskNote: 'DNS 服务器的选择影响解析可信度与隐私——部分 DNS 会记录你的每一次查询。',
         }),
       );
@@ -340,7 +340,7 @@ module.exports = {
           displayValue: display,
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'systeminformation.inetLatency()',
-          explanation: '是否可访问公网，以及到测试节点的延迟',
+          explanation: '你的网络连接状态和延迟——在线还是离线？快还是慢？延迟 5ms 说明你在局域网内，100ms 说明你可能跨洲访问。',
         }),
       );
     } catch (e) {
@@ -376,7 +376,7 @@ module.exports = {
         displayValue: proxyDisplay,
         sensitivity: SENSITIVITY.MEDIUM,
         sourceApi: 'process.env.HTTP_PROXY / HTTPS_PROXY',
-        explanation: '你的设备自报了环境变量里的代理服务器配置。它可能暴露企业内网的出口——或是翻墙工具的使用。',
+        explanation: '你的代理设置——是不是用了代理？是企业代理还是私人翻墙工具？http_proxy 变量里的域名有时直接暴露你的公司或组织。',
       }),
     );
 
@@ -402,7 +402,7 @@ module.exports = {
           displayValue: `${entryCount} 条`,
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'fs.readFile(hosts)',
-          explanation: '你的设备自报了 hosts 文件里的映射条目数量。它可以揭示你自定义的域名解析，或是你屏蔽了哪些网站。',
+          explanation: '你的 hosts 文件条目数——你有没有手动屏蔽过某些网站或自定义域名解析？大量条目可能意味着你在做本地开发或网络过滤。',
         }),
       );
     } catch (e) {
@@ -433,7 +433,7 @@ module.exports = {
           displayValue: portDisplay,
           sensitivity: SENSITIVITY.MEDIUM,
           sourceApi: 'netstat / ss',
-          explanation: '你的设备自报了正在监听 TCP 连接的端口列表。它可以暴露你运行中的服务。',
+          explanation: '你正在监听哪些端口——暴露了你后台运行的服务，比如本地数据库（3306、5432）、开发服务器（3000、8080）、远程控制（5900、3389）。这些端口列表直接勾勒出你的技术栈。',
           riskNote: '开放端口是攻击面扫描的常用目标——这项技术叫做端口扫描，不需要任何权限。大多数设备都开着几个本不需要的端口。',
         }),
       );
@@ -471,7 +471,7 @@ module.exports = {
         displayValue: vpnDisplay,
         sensitivity: SENSITIVITY.MEDIUM,
         sourceApi: 'os.networkInterfaces() (tun/tap/utun)',
-        explanation: '我们只能从虚拟网卡的名称推断你是否启用了 VPN——这是启发式判断，不保证准确。',
+        explanation: '你是否在使用 VPN（通过检测虚拟网卡）——这个判断不一定百分百准确，但已经能给出线索。tun0、utun 这些虚拟网卡名称频繁出现，几乎可以肯定你在用 VPN。',
         riskNote: 'VPN 接口的名称本身可能暴露你用的 VPN 客户端类型。',
       }),
     );

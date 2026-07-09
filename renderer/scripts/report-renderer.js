@@ -31,6 +31,9 @@
   let onTypewriterDone = null;
   let aiBuffer = '';
   let lastMode = null;
+  // 报告列表的空状态占位元素。一旦 reports-list 被重写 innerHTML 就会从 DOM 脱落，
+  // 缓存住节点后可反复 re-append，避免空状态再也无法显示。
+  let cachedEmptyEl = null;
 
   function ensureRefs() {
     container = document.getElementById('report-output');
@@ -317,7 +320,14 @@
     structuredEl.innerHTML = parts.join('');
   }
 
-  function renderLocalReport(report) {
+  function autoSaveReport(reportData) {
+    if (!window.exposed || !window.exposed.reports || !window.exposed.reports.save) return;
+    try {
+      window.exposed.reports.save(reportData).catch(function () { /* silent fail */ });
+    } catch (e) { /* silent fail */ }
+  }
+
+  function renderLocalReport(report, opts) {
     ensureRefs();
     if (!report) return;
     lastMode = 'local';
@@ -326,7 +336,28 @@
     setSourceTag('本地规则引擎 · 没有发起任何网络请求');
     renderStructured(report);
     const md = report.markdown || '';
-    startTypewriter(md, { fast: true, onDone: showContinueButton });
+    // 查看历史报告时不再次落盘，避免每次查看都复制一份。
+    const suppressSave = !!(opts && opts.suppressSave);
+    startTypewriter(md, {
+      fast: true,
+      onDone: function () {
+        showContinueButton();
+        if (!suppressSave) {
+          autoSaveReport({
+            source: 'local',
+            markdown: report.markdown,
+            score: report.score,
+            radar: report.radar,
+            radarMax: report.radarMax,
+            topRisks: report.topRisks,
+            hitRules: report.hitRules,
+            suggestions: report.suggestions,
+            level: report.level,
+            color: report.color,
+          });
+        }
+      },
+    });
   }
 
   function startAiStream() {
@@ -368,6 +399,18 @@
     }
     setSourceTag('DeepSeek AI · 写完了');
     showContinueButton();
+    autoSaveReport({
+      source: 'ai',
+      markdown: aiBuffer,
+      score: 0,
+      radar: null,
+      radarMax: null,
+      topRisks: null,
+      hitRules: null,
+      suggestions: null,
+      level: '',
+      color: '#c4a882',
+    });
   }
 
   function showAiError(err) {
@@ -396,6 +439,110 @@
     return lastMode;
   }
 
+  function loadReportsList() {
+    const listEl = document.getElementById('reports-list');
+    if (!listEl) return;
+    if (!window.exposed || !window.exposed.reports) return;
+
+    if (!cachedEmptyEl) cachedEmptyEl = document.getElementById('reports-empty');
+    const emptyEl = cachedEmptyEl;
+
+    window.exposed.reports.list().then(function (reports) {
+      if (!reports || reports.length === 0) {
+        listEl.innerHTML = '';
+        if (emptyEl) {
+          emptyEl.style.display = '';
+          listEl.appendChild(emptyEl);
+        }
+        return;
+      }
+      if (emptyEl) emptyEl.style.display = 'none';
+      listEl.innerHTML = reports
+        .map(function (r) {
+          const date = new Date(r.createdAt).toLocaleString('zh-CN');
+          const sourceLabel = r.source === 'ai' ? 'DeepSeek AI' : '本地规则引擎';
+          const scoreColor =
+            r.score >= 86 ? '#c84a4a' : r.score >= 61 ? '#d4844a' : r.score >= 31 ? '#c4a882' : '#6b8e5a';
+          return (
+            '<article class="report-card" data-report-id="' +
+            escapeHtml(r.id) +
+            '">' +
+            '<div class="report-card-header">' +
+            '<span class="report-card-source">' +
+            escapeHtml(sourceLabel) +
+            '</span>' +
+            '<span class="report-card-date">' +
+            escapeHtml(date) +
+            '</span>' +
+            '</div>' +
+            '<div class="report-card-score" style="color:' +
+            scoreColor +
+            '">' +
+            (r.score || 0) +
+            '/100</div>' +
+            '<div class="report-card-actions">' +
+            '<button class="btn-ghost report-card-view" data-id="' +
+            escapeHtml(r.id) +
+            '">查看</button>' +
+            '<button class="btn-ghost report-card-delete" data-id="' +
+            escapeHtml(r.id) +
+            '">删除</button>' +
+            '</div>' +
+            '</article>'
+          );
+        })
+        .join('');
+
+      // 保留空状态节点（隐藏）附在列表末尾，便于后续切换显示。
+      if (emptyEl) listEl.appendChild(emptyEl);
+
+      const viewBtns = listEl.querySelectorAll('.report-card-view');
+      for (let i = 0; i < viewBtns.length; i++) {
+        (function (btn) {
+          btn.addEventListener('click', function () {
+            viewReport(btn.getAttribute('data-id'));
+          });
+        })(viewBtns[i]);
+      }
+      const delBtns = listEl.querySelectorAll('.report-card-delete');
+      for (let i = 0; i < delBtns.length; i++) {
+        (function (btn) {
+          btn.addEventListener('click', function () {
+            deleteReport(btn.getAttribute('data-id'));
+          });
+        })(delBtns[i]);
+      }
+    }).catch(function () { /* ignore */ });
+  }
+
+  function viewReport(id) {
+    if (!window.exposed || !window.exposed.reports) return;
+    window.exposed.reports.load(id).then(function (report) {
+      if (!report) return;
+      // 跳到扫描页，用既有渲染基础设施展示这份历史报告。
+      if (window.ExposedRouter) window.ExposedRouter.navigateTo('scan');
+      if (report.source === 'local' && report.radar) {
+        // 复用本地报告渲染管线；suppressSave 避免查看时再复制一份。
+        window.ExposedReport.renderLocalReport(report, { suppressSave: true });
+      } else {
+        // AI 报告：仅有 markdown，直接打字机渲染。
+        ensureRefs();
+        reset();
+        showContainer();
+        setSourceTag('DeepSeek AI · 历史报告');
+        if (structuredEl) structuredEl.innerHTML = '';
+        startTypewriter(report.markdown || '', { fast: true, onDone: showContinueButton });
+      }
+    }).catch(function () { /* ignore */ });
+  }
+
+  function deleteReport(id) {
+    if (!window.exposed || !window.exposed.reports) return;
+    window.exposed.reports.delete(id).then(function () {
+      loadReportsList(); // 刷新列表
+    }).catch(function () { /* ignore */ });
+  }
+
   window.ExposedReport = {
     renderLocalReport: renderLocalReport,
     startAiStream: startAiStream,
@@ -407,5 +554,13 @@
     hideContainer: hideContainer,
     showBackButton: showBackButton,
     getLastMode: getLastMode,
+    loadReportsList: loadReportsList,
   };
+
+  // 报告页激活时刷新列表。
+  if (window.ExposedRouter) {
+    window.ExposedRouter.onPageChange(function (pageId) {
+      if (pageId === 'reports') loadReportsList();
+    });
+  }
 })();

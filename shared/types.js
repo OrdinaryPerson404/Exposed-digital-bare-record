@@ -72,6 +72,40 @@ const APP_STATE = {
  */
 
 /**
+ * AI 服务配置
+ * @typedef {Object} AiConfig
+ * @property {string} provider - 'deepseek' | 'openai' | 'custom'
+ * @property {string} apiKey
+ * @property {string} baseUrl
+ * @property {string} model
+ */
+
+/**
+ * 应用设置
+ * @typedef {Object} Settings
+ * @property {AiConfig} ai
+ * @property {AiConfig} image
+ */
+
+/**
+ * 聊天消息
+ * @typedef {Object} ChatMessage
+ * @property {'user'|'assistant'} role
+ * @property {string} content
+ * @property {number} timestamp
+ */
+
+/**
+ * 保存的报告
+ * @typedef {Object} SavedReport
+ * @property {string} id
+ * @property {number} createdAt
+ * @property {'local'|'ai'} source
+ * @property {string} markdown
+ * @property {number} score
+ */
+
+/**
  * 构造数据点并填充默认值，便于采集模块使用。
  * @param {Partial<DataPoint>} partial
  * @returns {DataPoint}
@@ -95,12 +129,34 @@ const IPC_CHANNELS = {
   MODULE_COLLECTED: 'collect:module',
   COLLECT_START: 'collect:start',
   COLLECT_DONE: 'collect:done',
+  BEHAVIOR_UPDATE: 'behavior:update',
   GENERATE_LOCAL_REPORT: 'report:local',
   GENERATE_AI_REPORT: 'report:ai',
   AI_TOKEN: 'report:ai:token',
   AI_DONE: 'report:ai:done',
   AI_ERROR: 'report:ai:error',
   USER_ACTION: 'user:action',
+  // Settings
+  SETTINGS_GET: 'settings:get',
+  SETTINGS_SET: 'settings:set',
+  // Image analysis
+  IMAGE_ANALYZE: 'image:analyze',
+  IMAGE_TOKEN: 'image:analyze:token',
+  IMAGE_DONE: 'image:analyze:done',
+  IMAGE_ERROR: 'image:analyze:error',
+  // Chat
+  CHAT_SEND: 'chat:send',
+  CHAT_TOKEN: 'chat:token',
+  CHAT_DONE: 'chat:done',
+  CHAT_ERROR: 'chat:error',
+  CHAT_HISTORY_LIST: 'chat:history:list',
+  CHAT_HISTORY_LOAD: 'chat:history:load',
+  CHAT_HISTORY_DELETE: 'chat:history:delete',
+  // Reports persistence
+  REPORT_LIST: 'report:list',
+  REPORT_LOAD: 'report:load',
+  REPORT_DELETE: 'report:delete',
+  REPORT_SAVE: 'report:save',
 };
 
 module.exports = {

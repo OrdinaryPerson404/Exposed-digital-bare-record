@@ -33,7 +33,7 @@ class StateMachine {
       try {
         fn({ from, to });
       } catch (e) {
-        // 监听器异常不应影响状态机本身
+        console.error('[state-machine] listener error during', from, '->', to + ':', e && e.stack ? e.stack : e);
       }
     });
     return true;

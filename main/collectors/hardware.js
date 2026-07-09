@@ -27,7 +27,7 @@ module.exports = {
           displayValue: hostname,
           sensitivity: SENSITIVITY.MEDIUM,
           sourceApi: 'os.hostname()',
-          explanation: '你的设备自报了它在局域网里的名字。同一网络里的其他设备都能看见它——并据此认出这台机器。',
+          explanation: '你的设备有自己的名字。它在你连接网络时主动广播了它。这个名字可能包含你的姓名、部门，或是你随手敲下的几个字母——无论如何，它都是识别你的线索之一。',
         }),
       );
     } catch (e) {
@@ -58,7 +58,7 @@ module.exports = {
           displayValue: firstCpu.model,
           sensitivity: SENSITIVITY.MEDIUM,
           sourceApi: 'os.cpus()[0].model',
-          explanation: '你的处理器自报了型号——含厂商与频率，是设备指纹的常见部分。任何程序都能读到它，不需要任何权限。',
+          explanation: '你的 CPU 型号——知道这些，就能推断你的电脑是工作本、游戏本，还是服务器。八核十六线程的 i9 和双核赛扬，代表着完全不同的使用场景。',
         }),
       );
     }
@@ -72,7 +72,7 @@ module.exports = {
         displayValue: String(cpus.length),
         sensitivity: SENSITIVITY.LOW,
         sourceApi: 'os.cpus().length',
-        explanation: '你的机器自报了逻辑处理器的数量——它反映了这台机器能并行承载的算力规模。',
+        explanation: '你的 CPU 核心数——和型号一起，组成了你设备的"大脑"画像。核心越多，并行能力越强。',
       }),
     );
 
@@ -85,7 +85,7 @@ module.exports = {
         displayValue: os.arch(),
         sensitivity: SENSITIVITY.LOW,
         sourceApi: 'os.arch()',
-        explanation: '你的设备自报了指令集架构（如 x64 / arm64）——它决定了能在这里运行的软件类型。',
+        explanation: '你的 CPU 架构——x86_64 还是 arm64？后者暗示你可能在用苹果 M 系列芯片或树莓派。',
       }),
     );
 
@@ -99,7 +99,7 @@ module.exports = {
           displayValue: `${firstCpu.speed} MHz`,
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'os.cpus()[0].speed',
-          explanation: '你的处理器自报了标称频率（MHz）——越高，单核性能越强。',
+          explanation: '你的 CPU 频率——标称频率越高，单核性能越强。它和型号、核心数一起，构成了你设备的算力画像。',
         }),
       );
     }
@@ -123,7 +123,7 @@ module.exports = {
         displayValue: `${totalMemGb} GB`,
         sensitivity: SENSITIVITY.LOW,
         sourceApi: 'os.totalmem()',
-        explanation: '你的机器自报了物理内存总量——它反映了这台机器同时承载多少任务的能力。',
+        explanation: '你的总内存——暴露了你电脑的"胖瘦"，也暗示了你能否跑得动大型软件。32GB 的内存通常意味着你同时开着多个 IDE、虚拟机或浏览器几十个标签页；8GB 可能只是日常办公。',
       }),
     );
 
@@ -136,7 +136,7 @@ module.exports = {
         displayValue: `${freeMemGb} GB`,
         sensitivity: SENSITIVITY.LOW,
         sourceApi: 'os.freemem()',
-        explanation: '你的设备自报了当前未被占用的内存——越低，意味着它正承受的负载越重。',
+        explanation: '你的当前可用内存——越低，意味着它正承受的负载越重。结合总内存，能看出你是不是个"标签页不关"的人。',
       }),
     );
 
@@ -149,7 +149,7 @@ module.exports = {
         displayValue: `${memUsagePct}%`,
         sensitivity: SENSITIVITY.LOW,
         sourceApi: '(os.totalmem()-os.freemem())/os.totalmem()',
-        explanation: '你的设备自报了内存占用比例——长期高于 85%，通常意味着该加内存或关掉一些程序了。',
+        explanation: '你的内存使用率——长期高于 85%，通常意味着该加内存或关掉一些程序了。它和总内存、可用内存一起，画出了你电脑的"胖瘦"。',
       }),
     );
 
@@ -176,7 +176,7 @@ module.exports = {
             displayValue: `${totalSizeGb} GB`,
             sensitivity: SENSITIVITY.LOW,
             sourceApi: 'systeminformation.fsSize().size',
-            explanation: '你的设备自报了所有分区容量的总和——它反映了这台机器能存储的数据总规模。',
+            explanation: '你的硬盘分区总容量——别人能猜到你存了多少电影、多少代码、多少"学习资料"。1TB 的硬盘用了 900GB，可能是重度下载用户。',
           }),
         );
 
@@ -189,7 +189,7 @@ module.exports = {
             displayValue: `${totalUsedGb} GB 已用 / ${totalAvailGb} GB 剩余`,
             sensitivity: SENSITIVITY.LOW,
             sourceApi: 'systeminformation.fsSize().used',
-            explanation: '你的设备自报了已用与剩余的磁盘空间——剩余过少，它就跑不动了。',
+            explanation: '你的硬盘已用与剩余空间——如果用了几百 GB 但几乎都是代码和文档，那更可能是开发者；如果塞满了视频和压缩包，那可能是另一种用户。',
           }),
         );
 
@@ -202,7 +202,7 @@ module.exports = {
             displayValue: `${usagePct}%`,
             sensitivity: SENSITIVITY.LOW,
             sourceApi: 'systeminformation.fsSize().used/size',
-            explanation: '你的设备自报了磁盘整体占用比例——超过 90%，读写性能会明显下降。',
+            explanation: '你的硬盘使用率——超过 90%，读写性能会明显下降。它和已用空间一起，暴露了你的存储习惯。',
           }),
         );
       }
@@ -241,13 +241,20 @@ module.exports = {
         displayValue: uptimeDisplay,
         sensitivity: SENSITIVITY.LOW,
         sourceApi: 'os.uptime()',
-        explanation: '你的设备自报了自上次开机至今的时长——长时间不重启，往往意味着它还没来得及装更新。',
+        explanation: '你的系统运行时间——长时间不重启，往往意味着它还没来得及装更新。也可能意味着你从不关机。',
       }),
     );
 
+    let systemInfo = null;
     try {
-      const system = await si.system();
-      const modelParts = [system.manufacturer, system.model].filter(Boolean);
+      systemInfo = await si.system();
+    } catch (e) {
+      systemInfo = null;
+    }
+
+    try {
+      if (!systemInfo) throw new Error('system info unavailable');
+      const modelParts = [systemInfo.manufacturer, systemInfo.model].filter(Boolean);
       const modelStr = modelParts.join(' ').trim() || '未检测';
 
       points.push(
@@ -259,7 +266,7 @@ module.exports = {
           displayValue: modelStr,
           sensitivity: SENSITIVITY.MEDIUM,
           sourceApi: 'systeminformation.system().model',
-          explanation: '你的设备自报了厂商与机型——设备指纹里的核心字段之一。',
+          explanation: '你的主板 / 设备型号——厂商与机型是设备指纹里的核心字段。它暴露了你的设备档次和购买渠道。',
         }),
       );
     } catch (e) {
@@ -278,8 +285,8 @@ module.exports = {
     }
 
     try {
-      const system = await si.system();
-      const rawSerial = system.serial && system.serial.trim();
+      if (!systemInfo) throw new Error('system info unavailable');
+      const rawSerial = systemInfo.serial && systemInfo.serial.trim();
       const hasSerial =
         rawSerial &&
         rawSerial !== '-' &&
@@ -294,9 +301,9 @@ module.exports = {
           displayValue: hasSerial ? rawSerial : '未检测',
           sensitivity: SENSITIVITY.HIGH,
           sourceApi: 'systeminformation.system().serial',
-          explanation: '你的设备自报了出厂序列号。它能唯一标识这台机器——全球范围内，没有第二台相同。',
+          explanation: '你的设备序列号——序列号是这台机器唯一不变的身份证，比任何登录账号都持久。它让这台设备在全球数十亿设备中独一无二。',
           riskNote: hasSerial
-            ? '序列号可被用于设备追踪与保修查询——它不该被随意分享，而没有任何一个网站会告诉你它被收走了。'
+            ? '序列号可被用于设备追踪与保修查询——它不该被随意分享，而没有任何一个网站会告诉你它收走了它。'
             : '这台机器这次没暴露序列号——可能因为权限，也可能厂商从未写入。',
         }),
       );
@@ -310,7 +317,7 @@ module.exports = {
           displayValue: '需要管理员权限查看',
           sensitivity: SENSITIVITY.HIGH,
           sourceApi: 'systeminformation.system().serial',
-          explanation: '你的设备自报了出厂序列号。它能唯一标识这台机器——全球范围内，没有第二台相同。',
+          explanation: '你的设备序列号——序列号是这台机器唯一不变的身份证，比任何登录账号都持久。它让这台设备在全球数十亿设备中独一无二。',
           riskNote: '这台机器这次没暴露序列号——可能因为权限，也可能厂商从未写入。',
         }),
       );
@@ -331,7 +338,7 @@ module.exports = {
           displayValue: gpuModel,
           sensitivity: SENSITIVITY.MEDIUM,
           sourceApi: 'systeminformation.graphics().controllers[0].model',
-          explanation: '你的显卡自报了型号——含厂商与显存信息，常被用于驱动匹配与指纹识别。',
+          explanation: '你的显卡型号——是不是独显？能不能打 3A 大作？这些也一览无余。RTX 4090 暗示着你可能是个游戏玩家、3D 设计师或 AI 训练者；集显则更像办公机。',
         }),
       );
     } catch (e) {

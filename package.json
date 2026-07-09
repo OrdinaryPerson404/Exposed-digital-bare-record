@@ -8,6 +8,7 @@
     "start": "electron .",
     "dev": "electron . --dev",
     "lint": "eslint .",
+    "test": "node --test",
     "format": "prettier --write .",
     "build": "electron-builder",
     "build:win": "electron-builder --win",
@@ -44,7 +45,7 @@
     "asar": true,
     "asarUnpack": [],
     "win": {
-      "target": ["nsis"],
+      "target": ["nsis", "portable"],
       "icon": "build/icon.png",
       "requestedExecutionLevel": "asInvoker"
     },

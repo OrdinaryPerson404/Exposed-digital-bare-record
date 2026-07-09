@@ -1,31 +1,16 @@
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
-const util = require('util');
-const exec = util.promisify(require('child_process').exec);
 const { createDataPoint, CATEGORY, SENSITIVITY } = require('../../shared/types');
+const { runShell } = require('../utils/exec');
+const { exists, withTimeout } = require('../utils/platform');
 
 const readdir = fs.promises.readdir;
 const stat = fs.promises.stat;
 
 const DIR_TIMEOUT_MS = 3000;
 const MAX_RECURSE_DEPTH = 6;
-
-function withTimeout(promise, ms, fallback) {
-  let timer;
-  const timeout = new Promise((resolve) => {
-    timer = setTimeout(() => resolve(fallback), ms);
-  });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
-}
-
-function exists(p) {
-  try {
-    return fs.existsSync(p);
-  } catch {
-    return false;
-  }
-}
+const MAX_FILES_STAT = 20000;
 
 function dirPath(name) {
   return path.join(os.userInfo().homedir, name);
@@ -47,26 +32,29 @@ function dirFailureDisplay(errorCode) {
   return '未检测';
 }
 
-async function dirSizeRecursive(dir, depth = 0) {
+async function dirSizeRecursive(dir, depth, counter) {
   if (depth > MAX_RECURSE_DEPTH) return 0;
+  if (counter.count > MAX_FILES_STAT) return 0;
   let total = 0;
   let entries;
   try {
     entries = await readdir(dir, { withFileTypes: true });
-  } catch {
+  } catch (e) {
     return 0;
   }
   for (const entry of entries) {
+    if (counter.count > MAX_FILES_STAT) return 0;
     const full = path.join(dir, entry.name);
     try {
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) {
-        total += await dirSizeRecursive(full, depth + 1);
+        total += await dirSizeRecursive(full, depth + 1, counter);
       } else if (entry.isFile()) {
+        counter.count++;
         const s = await stat(full);
         total += s.size;
       }
-    } catch {
+    } catch (e) {
       // skip unreadable entries
     }
   }
@@ -74,8 +62,11 @@ async function dirSizeRecursive(dir, depth = 0) {
 }
 
 async function dirSizeWithFallback(dir) {
-  const sizeBytes = await withTimeout(dirSizeRecursive(dir), DIR_TIMEOUT_MS, null);
-  if (sizeBytes === null) return { bytes: null, display: '目录过大，跳过' };
+  const counter = { count: 0 };
+  const sizeBytes = await withTimeout(dirSizeRecursive(dir, 0, counter), DIR_TIMEOUT_MS, null);
+  if (sizeBytes === null || counter.count > MAX_FILES_STAT) {
+    return { bytes: null, display: '目录过大，跳过' };
+  }
   const mb = Math.round((sizeBytes / (1024 * 1024)) * 10) / 10;
   if (mb >= 1024) {
     const gb = Math.round((sizeBytes / (1024 * 1024 * 1024)) * 100) / 100;
@@ -88,7 +79,7 @@ async function recentFilesIn(dir, n = 5) {
   let entries;
   try {
     entries = await readdir(dir, { withFileTypes: true });
-  } catch {
+  } catch (e) {
     return [];
   }
   const files = [];
@@ -97,7 +88,7 @@ async function recentFilesIn(dir, n = 5) {
     try {
       const s = await stat(path.join(dir, entry.name));
       files.push({ name: entry.name, mtime: s.mtimeMs });
-    } catch {
+    } catch (e) {
       // skip
     }
   }
@@ -106,19 +97,16 @@ async function recentFilesIn(dir, n = 5) {
 }
 
 async function npmGlobalCount() {
-  try {
-    const { stdout } = await exec('npm list -g --depth=0', { windowsHide: true, maxBuffer: 4 * 1024 * 1024 });
-    const lines = stdout.split(/\r?\n/).filter((l) => l.trim());
-    let count = 0;
-    for (const line of lines) {
-      if (/^[├└]/.test(line) || /^[ +`|]/.test(line) && /[─━]/.test(line) === false) {
-        if (/[a-zA-Z0-9_-]+@[0-9]/.test(line)) count++;
-      }
+  const r = await runShell('npm list -g --depth=0', { maxBuffer: 4 * 1024 * 1024 });
+  if (!r.ok) return null;
+  const lines = r.stdout.split(/\r?\n/).filter((l) => l.trim());
+  let count = 0;
+  for (const line of lines) {
+    if (/^[├└]/.test(line) || /^[ +`|]/.test(line) && /[─━]/.test(line) === false) {
+      if (/[a-zA-Z0-9_-]+@[0-9]/.test(line)) count++;
     }
-    return count;
-  } catch {
-    return null;
   }
+  return count;
 }
 
 function sshKeyExists() {
@@ -126,10 +114,6 @@ function sshKeyExists() {
   if (!exists(sshDir)) return false;
   const keys = ['id_rsa', 'id_ed25519', 'id_ecdsa', 'id_dsa', 'id_ed25519_sk'];
   return keys.some((k) => exists(path.join(sshDir, k)));
-}
-
-function buildPowershell(cmd) {
-  return 'powershell -NoProfile -NonInteractive -Command "' + cmd.replace(/"/g, '`"') + '"';
 }
 
 /** @type {CollectorModule} */
@@ -156,7 +140,7 @@ module.exports = {
           displayValue: display,
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'fs.readdir(~/"Desktop").length',
-          explanation: '你桌面顶层的文件与文件夹数量。数量一多，大致能看出你的文件管理习惯。',
+          explanation: '你的桌面、下载、文档目录下有多少个文件——文件数越多，可能说明你很少整理，或者工作频繁。桌面上有几百个文件，通常是"不整理星人"；桌面空空如也，可能是极简主义者或强迫症。',
           riskNote: r.count === null && ['EPERM', 'EACCES'].includes(r.errorCode)
             ? '此目录受系统隐私保护——像 macOS 的 TCC——未授权时读不到。'
             : undefined,
@@ -189,7 +173,7 @@ module.exports = {
           displayValue: display,
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'fs.readdir(~/"Downloads").length',
-          explanation: '你下载目录里的文件数量。能看出你最近下载了多少、清理了多少。',
+          explanation: '你的下载目录文件数——能看出你最近下载了多少、清理了多少。下载目录几十 GB，可能经常下载大文件。',
           riskNote: r.count === null && ['EPERM', 'EACCES'].includes(r.errorCode)
             ? '此目录受系统隐私保护——像 macOS 的 TCC——未授权时读不到。'
             : undefined,
@@ -222,7 +206,7 @@ module.exports = {
           displayValue: display,
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'fs.readdir(~/"Documents").length',
-          explanation: '你文档目录里的文件数量。能反映出你个人文档的规模。',
+          explanation: '你的文档目录文件数——能反映出你个人文档的规模。文档目录几 GB 且以 .docx/.pdf 为主，可能是文职或学生。',
           riskNote: r.count === null && ['EPERM', 'EACCES'].includes(r.errorCode)
             ? '此目录受系统隐私保护——像 macOS 的 TCC——未授权时读不到。'
             : undefined,
@@ -264,7 +248,7 @@ module.exports = {
           displayValue: parts.join(' / '),
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'fs.readdir + fs.stat (recursive, 3s timeout)',
-          explanation: '桌面、下载、文档三个目录的占用空间。超过 3 秒没统计完的——直接跳过。',
+          explanation: '这些目录占用了多大磁盘空间——进一步刻画你的数据量。下载目录几十 GB，可能经常下载大文件；文档目录几 GB 且以 .docx/.pdf 为主，可能是文职或学生。',
         })
       );
     } catch {
@@ -293,7 +277,7 @@ module.exports = {
           displayValue: existsFlag ? '存在' : '不存在',
           sensitivity: SENSITIVITY.MEDIUM,
           sourceApi: 'fs.existsSync(~/.gitconfig)',
-          explanation: '我们只看了 ~/.gitconfig 是否存在，没有读取它的内容。它存在，通常意味着这台机器配置过 Git 身份。',
+          explanation: '你是否有 Git 全局配置文件——说明你是不是开发者，或至少用过 Git。有 .gitconfig 几乎可以确定你在做软件开发或写作。',
         })
       );
     } catch {
@@ -322,7 +306,7 @@ module.exports = {
           displayValue: existsFlag ? '存在' : '不存在',
           sensitivity: SENSITIVITY.MEDIUM,
           sourceApi: 'fs.existsSync(~/.ssh/id_rsa|id_ed25519|...)',
-          explanation: '我们只看了 ~/.ssh 下的常见私钥文件是否存在，绝不读取内容。私钥一旦泄露，等同于服务器沦陷。',
+          explanation: '你是否有 SSH 密钥——我们只知道"有"还是"没有"，绝不读取任何密钥内容。但这已足以判断你是否管理远程服务器。有 SSH 密钥的人，70% 以上是开发者或运维人员。',
           riskNote: '我们只看了文件名是否存在，没碰任何密钥内容。',
         })
       );
@@ -352,7 +336,7 @@ module.exports = {
           displayValue: existsFlag ? '存在' : '不存在',
           sensitivity: SENSITIVITY.MEDIUM,
           sourceApi: 'fs.existsSync(~/.aws)',
-          explanation: '我们只看了 ~/.aws 目录是否存在，没读取里面的内容。它存在，通常意味着这台机器配置过 AWS 凭据。',
+          explanation: '你是否有 AWS 配置文件——同样只判断存在性，暗示你是否在用云服务。有 .aws 目录的人，几乎可以断定在从事云计算相关工作。',
         })
       );
     } catch {
@@ -381,7 +365,7 @@ module.exports = {
           displayValue: existsFlag ? '存在' : '不存在',
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'fs.existsSync(~/.docker)',
-          explanation: '我们只看了 ~/.docker 目录是否存在。它存在，通常意味着这台机器用过容器化的工作流。',
+          explanation: '你是否有 Docker 配置文件——暗示你接触容器技术。有 .docker 目录，说明你已经把容器化作为日常工具。',
         })
       );
     } catch {
@@ -410,7 +394,7 @@ module.exports = {
           displayValue: count === null ? '未检测' : `${count} 个`,
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'npm list -g --depth=0',
-          explanation: '这台机器装了多少个全局 npm 包。能看出你 Node 开发环境的复杂程度。',
+          explanation: '你全局安装了多少个 npm 包——反映出你的 Node.js 开发生态活跃度。超过 100 个全局包，很可能是全职 Node 开发者。',
         })
       );
     } catch {
@@ -439,7 +423,7 @@ module.exports = {
           displayValue: recent.length > 0 ? recent.join('、') : '未检测到',
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'fs.readdir + fs.stat (mtime sort)',
-          explanation: '你桌面最近改过的 5 个文件名。我们只展示文件名，不含路径，绝不读取内容。',
+          explanation: '你最近修改过的几个文件名——只展示文件名，不包含路径，不读取内容，但也能让人窥见你在忙什么项目。财报2024.xlsx、毕业论文_终稿.docx、kubernetes-deploy.yaml——光是文件名就能猜出你在做的事。',
         })
       );
     } catch {

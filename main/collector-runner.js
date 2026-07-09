@@ -1,5 +1,6 @@
 const { Worker } = require('worker_threads');
 const path = require('path');
+const { getAppStartTime } = require('./utils/app-start-time');
 
 const collectors = [
   require('./collectors/hardware'),
@@ -14,10 +15,12 @@ const collectors = [
   require('./collectors/advanced'),
 ];
 
+const COLLECT_TIMEOUT_MS = 30000;
+
 async function runCollection({ platform, onModuleCollected }) {
   return new Promise((resolve) => {
     const worker = new Worker(path.join(__dirname, 'collector-worker.js'), {
-      workerData: { platform },
+      workerData: { platform, appStartTime: getAppStartTime() },
     });
 
     const partial = {
@@ -29,11 +32,27 @@ async function runCollection({ platform, onModuleCollected }) {
     };
 
     let settled = false;
+    let timeoutTimer = null;
+
+    function cleanup() {
+      if (timeoutTimer) {
+        clearTimeout(timeoutTimer);
+        timeoutTimer = null;
+      }
+    }
+
     function settleOnce(value) {
       if (settled) return;
       settled = true;
+      cleanup();
       resolve(value);
     }
+
+    timeoutTimer = setTimeout(() => {
+      console.error('[collector-runner] overall timeout reached, terminating worker');
+      worker.terminate().catch(() => {});
+      settleOnce(partial);
+    }, COLLECT_TIMEOUT_MS);
 
     worker.on('message', (msg) => {
       if (!msg || typeof msg !== 'object') return;
@@ -103,4 +122,4 @@ async function fallbackToMain({ platform, onModuleCollected }) {
   return result;
 }
 
-module.exports = { runCollection, collectors };
+module.exports = { runCollection, collectors, COLLECT_TIMEOUT_MS };

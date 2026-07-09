@@ -52,7 +52,7 @@ module.exports = {
           displayValue: display,
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'os.type() + process.platform',
-          explanation: '你的系统自报了家族与 Node 识别出的平台标识——它决定了能在你这里运行的软件范围。',
+          explanation: '你的操作系统名称和版本——Windows 11 还是 macOS 15？它决定了你能不能被某些漏洞攻击，也暗示了你是不是还在用老旧设备。',
         })
       );
     } catch {
@@ -81,7 +81,7 @@ module.exports = {
           displayValue: release,
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'os.release()',
-          explanation: '你的系统自报了发行版本号——从它可以看出你是否装了最新的安全补丁。',
+          explanation: '你的系统发行版本号——从它可以看出你是否装了最新的安全补丁。还在用旧版本的人，可能是老旧设备或特定行业。',
         })
       );
     } catch {
@@ -110,7 +110,7 @@ module.exports = {
           displayValue: kernel,
           sensitivity: SENSITIVITY.LOW,
           sourceApi: process.platform === 'win32' ? 'os.release()' : 'uname -r',
-          explanation: '你的系统自报了内核构建号——部分漏洞只影响特定内核版本。',
+          explanation: '你的内核版本——更底层的系统指纹。x86_64 还是 arm64？后者暗示你可能在用苹果 M 系列芯片或树莓派。',
         })
       );
     } catch {
@@ -139,7 +139,7 @@ module.exports = {
           displayValue: arch,
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'process.arch',
-          explanation: '你的系统自报了 CPU 指令集架构（如 x64 / arm64）——它决定了能在这里运行的二进制类型。',
+          explanation: '你的 CPU 指令集架构（如 x64 / arm64）——它决定了能在这里运行的二进制类型。x86_64 还是 arm64？后者暗示你可能在用苹果 M 系列芯片或树莓派。',
         })
       );
     } catch {
@@ -171,7 +171,7 @@ module.exports = {
             process.platform === 'linux'
               ? 'process.env.XDG_CURRENT_DESKTOP'
               : 'platform-default',
-          explanation: '你的系统自报了图形桌面环境——它反映了你的使用习惯与默认的 GUI 工具链。',
+          explanation: '你的桌面环境（Windows 桌面、GNOME、KDE 等）——暴露你的使用偏好。喜欢 GNOME 还是 KDE？偏好简约还是功能丰富？这些有时也能反映性格。',
         })
       );
     } catch {
@@ -200,7 +200,7 @@ module.exports = {
           displayValue: locale || '未设置',
           sensitivity: SENSITIVITY.MEDIUM,
           sourceApi: 'process.env.LANG || process.env.LC_ALL',
-          explanation: '你的系统自报了语言与区域设置——从它可以推断你所在的国家或语言偏好。',
+          explanation: '你的系统语言和地区设置——这能推断你大概率在哪个国家，使用什么语言，甚至你习惯的工作时间。语言设为 zh_CN 且时区为 GMT+8，大概率在中国大陆；设为 en_US 且时区为 GMT-5，可能在美国东海岸。',
         })
       );
     } catch {
@@ -229,7 +229,7 @@ module.exports = {
           displayValue: username,
           sensitivity: SENSITIVITY.HIGH,
           sourceApi: 'os.userInfo().username',
-          explanation: '你的系统自报了当前登录的用户名。它可以和你的凭据、社交身份关联起来。',
+          explanation: '你的用户名——这是最容易暴露真实身份的字段之一，往往就是你的姓名拼音或英文名。zhangwei、alice、admin——每个名字都带着信息。',
           riskNote: '用户名是账户体系的核心标识——一旦泄露，可被用于钓鱼或爆破，而没有任何一个网站会告诉你它收走了它。',
         })
       );
@@ -259,7 +259,7 @@ module.exports = {
           displayValue: homedir,
           sensitivity: SENSITIVITY.MEDIUM,
           sourceApi: 'os.userInfo().homedir',
-          explanation: '你的系统自报了用户主目录的绝对路径——里面是你的个人配置与凭据文件，也暴露了你的用户名与盘符结构。',
+          explanation: '你的主目录路径——不仅暴露了用户名，还暴露了磁盘分区结构（C 盘还是 /home）。这在多系统用户身上尤其明显。',
         })
       );
     } catch {

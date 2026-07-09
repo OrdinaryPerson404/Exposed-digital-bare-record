@@ -184,8 +184,7 @@ module.exports = {
           displayValue: display,
           sensitivity: SENSITIVITY.HIGH,
           sourceApi: 'native clipboard (Get-Clipboard / pbpaste / xclip)',
-          explanation:
-            '你的剪贴板里有数据。我们只展示长度与类型，不展示内容——它可能正缓存着你刚复制的密码、验证码或私钥。任何同权限程序都能读到它，不需要任何权限。',
+          explanation: '你的剪贴板内容——我们只统计了字节数和类型（文本/图片/文件），绝不读取具体内容。但就算这样，也能知道你的剪贴板里是否可能藏着密码、链接或敏感文件。剪贴板里有 200 字节的文本，可能是复制了一段链接或密码；有图片数据，可能是截了图。',
           riskNote: '剪贴板常被当作密码、OTP 的临时中转站——任何同权限进程都能读它，不需要任何权限。',
         })
       );
@@ -215,8 +214,7 @@ module.exports = {
           displayValue: `${pi.count} 条路径（总长 ${pi.length} 字符）`,
           sensitivity: SENSITIVITY.MEDIUM,
           sourceApi: 'process.env.PATH',
-          explanation:
-            '你的系统可执行文件搜索路径。我们只展示条数与总长度——PATH 里可能藏着自定义工具链路径、内部仓库地址，能反推出你是谁。',
+          explanation: '你的 PATH 环境变量——我们只展示它有多少条、总长多少，不显示每条具体路径。但路径数量已经能反映你安装了多丰富的工具链。PATH 有 50 条路径，说明你装了无数工具，很可能是开发者；PATH 只有 5 条，可能是普通用户。',
         })
       );
     } catch {
@@ -245,7 +243,7 @@ module.exports = {
           displayValue: editor ? editor : '未设置',
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'process.env.EDITOR || process.env.VISUAL',
-          explanation: '你默认的终端文本编辑器——像 vim、nano、code。能看出一点你的开发习惯。',
+          explanation: '你的 EDITOR/VISUAL 变量——你习惯用什么命令行编辑器。vim、nano、code——每个都透露你的编辑器偏好。',
         })
       );
     } catch {
@@ -274,7 +272,7 @@ module.exports = {
           displayValue: names.length > 0 ? `${names.length} 项：${names.join('、')}` : '无',
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'process.env[HOME|USER|SHELL|...]',
-          explanation: '系统预设的标准环境变量名清单——HOME、USER、SHELL 这些。我们只列出名字，不显示值。',
+          explanation: '基础环境变量（HOME、USER、SHELL 等）——我们只列出它们的名字，不显示值。',
         })
       );
     } catch {
@@ -303,8 +301,7 @@ module.exports = {
           displayValue: `${c.custom} 个（共 ${c.total} 项中）`,
           sensitivity: SENSITIVITY.HIGH,
           sourceApi: 'Object.keys(process.env).filter(nonStandard)',
-          explanation:
-            '排除标准变量后，剩下的就是你自己或应用主动设置的。它们可能含 API_KEY、TOKEN、数据库连接串——所以我们只统计数量，不显示名称或值。',
+          explanation: '非标准的自定义环境变量——我们只统计数量，绝不列出名称或值。这可能是最危险的地方，因为很多人会把 API_KEY、数据库连接串、私密 token 写在环境变量里。如果你有超过 10 个自定义变量，你的风险陡增。',
           riskNote: '自定义环境变量是凭据泄露的高发区——光看数量，就能看出这台机器挂了多少密钥和配置。',
         })
       );

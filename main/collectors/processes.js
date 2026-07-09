@@ -1,7 +1,6 @@
 const os = require('os');
-const util = require('util');
-const exec = util.promisify(require('child_process').exec);
 const { createDataPoint, CATEGORY, SENSITIVITY } = require('../../shared/types');
+const { buildPowershell, runShell, runFile, isValidUsername } = require('../utils/exec');
 
 const BROWSER_PATTERNS = ['chrome', 'msedge', 'firefox', 'safari', 'edge', 'chromium', 'brave'];
 const IDE_PATTERNS = ['code', 'idea', 'vscode', 'terminal', 'cmd', 'powershell', 'iterm', 'cursor', 'sublime', 'atom'];
@@ -116,119 +115,111 @@ function recognizeApps(rows) {
   return found;
 }
 
-function buildPowershell(cmd) {
-  return 'powershell -NoProfile -NonInteractive -Command "' + cmd.replace(/"/g, '`"') + '"';
-}
-
 function parseMemUsageK(rawField) {
   if (!rawField) return 0;
-  const digits = rawField.replace(/[^\d]/g, '');
+  const text = String(rawField).trim();
+  const unitMatch = text.match(/([kmgb]+)/i);
+  const unit = unitMatch ? unitMatch[1].toUpperCase() : 'K';
+  const digits = text.replace(/[^\d]/g, '');
   const n = parseInt(digits, 10);
-  return Number.isFinite(n) ? n : 0;
+  if (!Number.isFinite(n)) return 0;
+  switch (unit) {
+    case 'K':
+    case 'KB':
+      return n;
+    case 'M':
+    case 'MB':
+      return n * 1024;
+    case 'G':
+    case 'GB':
+      return n * 1024 * 1024;
+    default:
+      return n;
+  }
 }
 
 async function listProcesses() {
   const platform = process.platform;
   if (platform === 'win32') {
-    try {
-      const { stdout } = await exec('tasklist /fo csv /nh', {
-        windowsHide: true,
-        maxBuffer: 8 * 1024 * 1024,
-      });
-      const rows = [];
-      for (const line of stdout.split(/\r?\n/)) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-        const cells = trimmed.match(/("[^"]*"|[^,]*)(?:,|$)/g) || [];
-        const clean = cells.map((c) => c.replace(/,$/, '').replace(/^"|"$/g, ''));
-        if (clean.length < 5) continue;
-        rows.push({
-          name: clean[0],
-          pid: clean[1],
-          user: clean[2] || '',
-          memK: parseMemUsageK(clean[4]),
-        });
-      }
-      return rows;
-    } catch {
-      return [];
-    }
-  }
-  try {
-    const cmd = platform === 'darwin' ? 'ps aux' : 'ps aux';
-    const { stdout } = await exec(cmd, { windowsHide: true, maxBuffer: 8 * 1024 * 1024 });
-    const lines = stdout.split(/\r?\n/).filter((l) => l.trim());
-    const header = lines.shift() || '';
-    const cols = header.trim().split(/\s+/);
-    const userIdx = Math.max(0, cols.indexOf('USER'));
-    const cmdIdx = Math.max(0, cols.indexOf('COMMAND'));
-    const memIdx = Math.max(0, cols.indexOf('%MEM'));
-    const cpuIdx = Math.max(0, cols.indexOf('%CPU'));
+    const r = await runFile('tasklist', ['/fo', 'csv', '/nh'], { maxBuffer: 8 * 1024 * 1024 });
+    if (!r.ok) return [];
     const rows = [];
-    for (const line of lines) {
-      const parts = line.trim().split(/\s+/);
-      if (parts.length < Math.max(userIdx, cmdIdx, memIdx, cpuIdx) + 1) continue;
-      const cmdParts = parts.slice(cmdIdx);
+    for (const line of r.stdout.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      const cells = trimmed.match(/("[^"]*"|[^,]*)(?:,|$)/g) || [];
+      const clean = cells.map((c) => c.replace(/,$/, '').replace(/^"|"$/g, ''));
+      if (clean.length < 5) continue;
       rows.push({
-        name: cmdParts.join(' '),
-        user: parts[userIdx] || '',
-        memPct: parseFloat(parts[memIdx]) || 0,
-        cpuPct: parseFloat(parts[cpuIdx]) || 0,
+        name: clean[0],
+        pid: clean[1],
+        user: clean[2] || '',
+        memK: parseMemUsageK(clean[4]),
       });
     }
     return rows;
-  } catch {
-    return [];
   }
+  const r = await runFile('ps', ['aux'], { maxBuffer: 8 * 1024 * 1024 });
+  if (!r.ok) return [];
+  const lines = r.stdout.split(/\r?\n/).filter((l) => l.trim());
+  const header = lines.shift() || '';
+  const cols = header.trim().toLowerCase().split(/\s+/);
+  const userIdx = Math.max(0, cols.indexOf('user'));
+  const cmdIdx = Math.max(0, cols.indexOf('command'));
+  const memIdx = Math.max(0, cols.indexOf('%mem'));
+  const cpuIdx = Math.max(0, cols.indexOf('%cpu'));
+  const rssIdx = Math.max(0, cols.indexOf('rss'));
+  const rows = [];
+  for (const line of lines) {
+    const parts = line.trim().split(/\s+/);
+    if (parts.length < Math.max(userIdx, cmdIdx, memIdx, cpuIdx) + 1) continue;
+    const cmdParts = parts.slice(cmdIdx);
+    rows.push({
+      name: cmdParts.join(' '),
+      user: parts[userIdx] || '',
+      memPct: parseFloat(parts[memIdx]) || 0,
+      cpuPct: parseFloat(parts[cpuIdx]) || 0,
+      rssKb: rssIdx >= 0 ? (parseInt(parts[rssIdx], 10) || 0) : 0,
+    });
+  }
+  return rows;
 }
 
 async function getTotalProcessCount() {
   if (process.platform === 'win32') {
-    try {
-      const { stdout } = await exec('tasklist /fo csv /nh | find /c /v ""', { windowsHide: true, maxBuffer: 4 * 1024 * 1024 });
-      const n = parseInt(stdout.trim(), 10);
+    const r = await runShell(buildPowershell('(Get-Process).Count'), { maxBuffer: 4 * 1024 * 1024 });
+    if (r.ok) {
+      const n = parseInt(r.stdout, 10);
       if (Number.isFinite(n)) return n;
-    } catch {
-      // fallback below
-    }
-    try {
-      const { stdout } = await exec(buildPowershell('(Get-Process).Count'), { windowsHide: true });
-      const n = parseInt(stdout.trim(), 10);
-      if (Number.isFinite(n)) return n;
-    } catch {
-      return null;
     }
     return null;
   }
-  try {
-    const { stdout } = await exec('ps aux | wc -l', { windowsHide: true, maxBuffer: 4 * 1024 * 1024 });
-    const n = parseInt(stdout.trim(), 10);
-    if (Number.isFinite(n)) return Math.max(0, n - 1);
-  } catch {
-    return null;
-  }
-  return null;
+  const r = await runFile('ps', ['aux'], { maxBuffer: 8 * 1024 * 1024 });
+  if (!r.ok) return null;
+  const lines = r.stdout.split(/\r?\n/).filter((l) => l.trim());
+  return Math.max(0, lines.length - 1);
 }
 
 async function getUserProcessCount() {
   const user = os.userInfo().username;
+  if (!isValidUsername(user)) return null;
   if (process.platform === 'win32') {
-    try {
-      const { stdout } = await exec(`tasklist /fi "USERNAME eq ${user}" /fo csv /nh`, { windowsHide: true, maxBuffer: 4 * 1024 * 1024 });
-      const lines = stdout.split(/\r?\n/).filter((l) => l.trim());
-      return lines.length;
-    } catch {
-      return null;
-    }
+    const r = await runFile('tasklist', ['/fi', `USERNAME eq ${user}`, '/fo', 'csv', '/nh'], {
+      maxBuffer: 4 * 1024 * 1024,
+    });
+    if (!r.ok) return null;
+    const lines = r.stdout.split(/\r?\n/).filter((l) => l.trim());
+    return lines.length;
   }
-  try {
-    const { stdout } = await exec(`ps -U ${user} -u ${user} | wc -l`, { windowsHide: true, maxBuffer: 4 * 1024 * 1024 });
-    const n = parseInt(stdout.trim(), 10);
-    if (Number.isFinite(n)) return Math.max(0, n - 1);
-  } catch {
-    return null;
-  }
-  return null;
+  const r = await runFile('ps', ['-U', user, '-u', user], { maxBuffer: 4 * 1024 * 1024 });
+  if (!r.ok) return null;
+  const lines = r.stdout.split(/\r?\n/).filter((l) => l.trim());
+  return Math.max(0, lines.length - 1);
+}
+
+function formatBytes(mb) {
+  if (mb >= 1024) return (Math.round((mb / 1024) * 10) / 10) + ' GB';
+  return (Math.round(mb * 10) / 10) + ' MB';
 }
 
 function topNByMemory(rows, n = 5) {
@@ -236,16 +227,16 @@ function topNByMemory(rows, n = 5) {
     return [...rows]
       .sort((a, b) => b.memK - a.memK)
       .slice(0, n)
-      .map((r) => `${r.name} (${Math.round((r.memK / 1024) * 10) / 10} MB)`);
+      .map((r) => `${r.name} (${formatBytes(r.memK / 1024)})`);
   }
   return [...rows]
-    .sort((a, b) => b.memPct - a.memPct)
+    .sort((a, b) => (b.rssKb || 0) - (a.rssKb || 0))
     .slice(0, n)
-    .map((r) => `${r.name.split(/\s+/)[0] || r.name} (${r.memPct}%)`);
+    .map((r) => `${r.name.split(/\s+/)[0] || r.name} (${formatBytes((r.rssKb || 0) / 1024)})`);
 }
 
 function topNByCpu(rows, n = 5) {
-  if (process.platform === 'darwin' || process.platform === 'win32') {
+  if (process.platform === 'win32') {
     return null;
   }
   return [...rows]
@@ -288,7 +279,7 @@ module.exports = {
             process.platform === 'win32'
               ? 'tasklist | find /c /v ""'
               : 'ps aux | wc -l',
-          explanation: '你的系统自报了当前运行的进程总数。它反映了系统负载的规模。',
+          explanation: '当前总进程数——系统忙碌程度。总进程 300+ 说明你可能开着很多后台服务；用户进程 100+ 说明你自己的活动很多。',
         })
       );
     } catch {
@@ -320,7 +311,7 @@ module.exports = {
             process.platform === 'win32'
               ? 'tasklist /fi "USERNAME eq %USERNAME%"'
               : 'ps -U $USER | wc -l',
-          explanation: '你的系统自报了以你身份运行的进程数。它可以暴露你实际活动的程序规模。',
+          explanation: '属于你的进程数——系统忙碌程度。用户进程 100+ 说明你自己的活动很多，可能同时开着 IDE、浏览器和聊天软件。',
         })
       );
     } catch {
@@ -352,7 +343,7 @@ module.exports = {
             process.platform === 'win32'
               ? 'tasklist /fo csv (sort by Mem Usage)'
               : 'ps aux --sort=-%mem | head -6',
-          explanation: '你的系统自报了占用内存最高的 5 个进程。进程名会泄露你此刻在用什么应用、打开什么文件、做什么工作。',
+          explanation: '占用内存最多的 5 个进程——它们通常是浏览器、IDE、聊天软件等，进程名直接暴露你正在使用哪些应用。Chrome 占了 8GB，说明你开着几十个标签页；VSCode 占了 2GB，说明你在写大项目。',
           riskNote: '进程名是高度敏感的信息——它可以用来推断你此刻在做什么。',
         })
       );
@@ -379,10 +370,10 @@ module.exports = {
           category: CATEGORY.PROCESSES,
           label: '最耗 CPU Top 5 进程',
           value: top,
-          displayValue: top === null ? 'macOS/Windows 不支持，已降级' : top.length > 0 ? top.join(' | ') : '未检测',
+          displayValue: top === null ? 'Windows 不支持，已降级' : top.length > 0 ? top.join(' | ') : '未检测',
           sensitivity: SENSITIVITY.HIGH,
-          sourceApi: process.platform === 'linux' ? 'ps aux --sort=-%cpu | head -6' : 'unsupported',
-          explanation: '你的系统自报了占用 CPU 最高的 5 个进程——仅在 Linux 下完整支持，macOS/Windows 降级跳过。',
+          sourceApi: process.platform === 'win32' ? 'unsupported' : 'ps aux --sort=-%cpu | head -6',
+          explanation: '占用 CPU 最多的 5 个进程——可能反映你正在编译或渲染。node 进程占满 CPU，可能在跑构建或服务；ffmpeg 占满 CPU，可能在转码视频。',
           riskNote: '进程名是高度敏感的信息——它可以用来推断你此刻在做什么。',
         })
       );
@@ -412,7 +403,7 @@ module.exports = {
           displayValue: `${n} 个`,
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'tasklist / ps aux (filter chrome|msedge|firefox|safari)',
-          explanation: '你的系统自报了 chrome、edge、firefox、safari 等浏览器相关进程的数量。浏览器通常多进程并行。',
+          explanation: '浏览器进程数量——你开了多少网页。30 个浏览器进程，说明你是个重度多标签用户。',
         })
       );
     } catch {
@@ -441,7 +432,7 @@ module.exports = {
           displayValue: `${n} 个`,
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'tasklist / ps aux (filter code|idea|terminal|cmd|powershell|iTerm)',
-          explanation: '你的系统自报了 VSCode、IntelliJ、Terminal、cmd、powershell、iTerm 等开发工具相关进程的数量。',
+          explanation: 'IDE/终端进程数量——你正在写代码吗？多个 IDE 窗口和终端，说明你正在多项目开发。',
         })
       );
     } catch {
@@ -470,7 +461,7 @@ module.exports = {
           displayValue: `${n} 个`,
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'tasklist / ps aux (filter node|python|python3)',
-          explanation: '你的系统自报了 node、python、python3 解释器相关进程的数量。它可以暴露你的开发语言偏好。',
+          explanation: 'Node/Python 运行时进程数量——你跑着什么样的后端或脚本。Python 进程说明你在搞数据或 AI，Node 进程说明你在搞 Web 后端。',
         })
       );
     } catch {

@@ -1,21 +1,9 @@
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
-const util = require('util');
-const exec = util.promisify(require('child_process').exec);
 const { createDataPoint, CATEGORY, SENSITIVITY } = require('../../shared/types');
-
-const exists = (p) => {
-  try {
-    return fs.existsSync(p);
-  } catch {
-    return false;
-  }
-};
-
-function buildPowershell(cmd) {
-  return 'powershell -NoProfile -NonInteractive -Command "' + cmd.replace(/"/g, '`"') + '"';
-}
+const { runShell, buildPowershell } = require('../utils/exec');
+const { exists } = require('../utils/platform');
 
 async function countInstalledSoftware() {
   if (process.platform === 'win32') {
@@ -25,44 +13,35 @@ async function countInstalledSoftware() {
       '\'HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*\',' +
       '\'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*\');' +
       '(Get-ItemProperty $paths | Where-Object { $_.DisplayName } | Measure-Object).Count';
-    try {
-      const { stdout } = await exec(buildPowershell(ps), { windowsHide: true, maxBuffer: 2 * 1024 * 1024 });
-      const n = parseInt(stdout.trim(), 10);
+    const r = await runShell(buildPowershell(ps), { maxBuffer: 2 * 1024 * 1024 });
+    if (r.ok) {
+      const n = parseInt(r.stdout, 10);
       if (Number.isFinite(n)) return n;
-    } catch {
-      try {
-        const { stdout } = await exec('wmic product get name /format:csv', { windowsHide: true, maxBuffer: 4 * 1024 * 1024 });
-        const lines = stdout.split(/\r?\n/).filter((l) => l.trim() && !/^Node/i.test(l));
-        return Math.max(0, lines.length - 1);
-      } catch {
-        return null;
-      }
+    }
+    const r2 = await runShell('wmic product get name /format:csv', { maxBuffer: 4 * 1024 * 1024 });
+    if (r2.ok) {
+      const lines = r2.stdout.split(/\r?\n/).filter((l) => l.trim() && !/^Node/i.test(l));
+      return Math.max(0, lines.length - 1);
     }
     return null;
   }
   if (process.platform === 'darwin') {
-    try {
-      const { stdout } = await exec('ls /Applications | wc -l', { windowsHide: true });
-      const n = parseInt(stdout.trim(), 10);
+    const r = await runShell('ls /Applications | wc -l');
+    if (r.ok) {
+      const n = parseInt(r.stdout, 10);
       if (Number.isFinite(n)) return n;
-    } catch {
-      return null;
     }
     return null;
   }
-  try {
-    const { stdout } = await exec('dpkg -l 2>/dev/null | grep -c "^ii"', { windowsHide: true });
-    const n = parseInt(stdout.trim(), 10);
+  const r = await runShell('dpkg -l 2>/dev/null | grep -c "^ii"');
+  if (r.ok) {
+    const n = parseInt(r.stdout, 10);
     if (Number.isFinite(n)) return n;
-  } catch {
-    // try rpm
   }
-  try {
-    const { stdout } = await exec('rpm -qa 2>/dev/null | wc -l', { windowsHide: true });
-    const n = parseInt(stdout.trim(), 10);
+  const r2 = await runShell('rpm -qa 2>/dev/null | wc -l');
+  if (r2.ok) {
+    const n = parseInt(r2.stdout, 10);
     if (Number.isFinite(n)) return n;
-  } catch {
-    return null;
   }
   return null;
 }
@@ -119,35 +98,27 @@ function detectCommonApps() {
 
 async function detectDefaultBrowser() {
   if (process.platform === 'win32') {
-    try {
-      const { stdout } = await exec(
-        'reg query "HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\http\\UserChoice" /v ProgId',
-        { windowsHide: true }
-      );
-      const m = stdout.match(/ProgId\s+REG_SZ\s+(\S+)/);
+    const r = await runShell(
+      'reg query "HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\http\\UserChoice" /v ProgId'
+    );
+    if (r.ok) {
+      const m = r.stdout.match(/ProgId\s+REG_SZ\s+(\S+)/);
       return m ? m[1] : '';
-    } catch {
-      return '';
     }
-  }
-  if (process.platform === 'darwin') {
-    try {
-      const { stdout } = await exec(
-        'defaults read com.apple.LaunchServices/com.apple.launchservices.secure 2>/dev/null | grep -B1 "https" | grep -o \'"[^"]*"$\' | head -1',
-        { windowsHide: true }
-      );
-      const v = stdout.trim().replace(/^"|"$/g, '');
-      return v || '';
-    } catch {
-      return '';
-    }
-  }
-  try {
-    const { stdout } = await exec('xdg-settings get default-web-browser', { windowsHide: true });
-    return stdout.trim();
-  } catch {
     return '';
   }
+  if (process.platform === 'darwin') {
+    const r = await runShell(
+      'defaults read com.apple.LaunchServices/com.apple.launchservices.secure 2>/dev/null | grep -B1 "https" | grep -o \'"[^"]*"$\' | head -1'
+    );
+    if (r.ok) {
+      const v = r.stdout.replace(/^"|"$/g, '');
+      return v || '';
+    }
+    return '';
+  }
+  const r = await runShell('xdg-settings get default-web-browser');
+  return r.ok ? r.stdout : '';
 }
 
 function getEditor() {
@@ -164,12 +135,8 @@ function getShell() {
 async function safeShellName() {
   if (process.platform === 'win32') return 'powershell / cmd';
   if (process.env.SHELL) return process.env.SHELL;
-  try {
-    const { stdout } = await exec('echo $SHELL', { windowsHide: true });
-    return stdout.trim() || '未检测';
-  } catch {
-    return '未检测';
-  }
+  const r = await runShell('echo $SHELL');
+  return r.ok && r.stdout ? r.stdout : '未检测';
 }
 
 /** @type {CollectorModule} */
@@ -196,7 +163,7 @@ module.exports = {
               : process.platform === 'darwin'
               ? 'ls /Applications | wc -l'
               : 'dpkg -l | wc -l',
-          explanation: '你的系统自报了已安装的应用数量。它可以反映你使用场景的复杂度。',
+          explanation: '你安装的软件总数——大致能看出你是普通用户还是重度软件爱好者。少于 50 个可能是轻度用户，超过 200 个往往是开发、设计或视频编辑等专业领域。',
         })
       );
     } catch {
@@ -225,7 +192,7 @@ module.exports = {
           displayValue: apps.length > 0 ? apps.join('、') : '未检测到',
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'fs.existsSync(known install paths)',
-          explanation: '我们扫了几个已知的安装路径，看你装了 Chrome、Firefox、Edge、VSCode、IntelliJ 中的哪些。这足以暴露你的开发与浏览习惯。',
+          explanation: '你装了哪些"大众软件"——我们只检查了 Chrome、Firefox、Edge、VSCode、IntelliJ 等少数常见软件，但足以勾勒你的职业轮廓。装了 IntelliJ IDEA 和 Docker 的人很可能是后端开发；装了 Adobe Creative Suite 的人可能是设计师。',
         })
       );
     } catch {
@@ -259,7 +226,7 @@ module.exports = {
               : process.platform === 'darwin'
               ? 'defaults read com.apple.LaunchServices'
               : 'xdg-settings get default-web-browser',
-          explanation: '你的系统自报了处理 http 链接的默认程序。它指向你偏好的浏览器。',
+          explanation: '你的默认浏览器——暴露你的核心工作流。默认浏览器是 Chrome 还是 Firefox？这些组合形成了你的"工具链签名"。',
         })
       );
     } catch {
@@ -288,7 +255,7 @@ module.exports = {
           displayValue: editor || '未设置',
           sensitivity: SENSITIVITY.LOW,
           sourceApi: 'process.env.EDITOR || process.env.VISUAL',
-          explanation: '你的系统自报了终端默认调用的文本编辑器——比如 vim、nano、code。它反映你的开发习惯。',
+          explanation: '你的默认编辑器——暴露你的核心工作流。默认编辑器是 VSCode 还是 Vim？这些组合形成了你的"工具链签名"。',
         })
       );
     } catch {
@@ -320,7 +287,7 @@ module.exports = {
             process.platform === 'win32'
               ? 'platform-default (powershell/cmd)'
               : 'process.env.SHELL',
-          explanation: '你的系统自报了默认的命令行解释器。它反映你使用的终端环境与脚本语言。',
+          explanation: '你的 Shell 类型（bash、zsh、cmd、PowerShell）——透露出你的终端环境是 Linux/macOS 还是 Windows。使用 zsh 且配置了 oh-my-zsh 的人，大概率是深度 macOS 用户且热衷定制。',
         })
       );
     } catch {

@@ -235,6 +235,10 @@
       clearTimeout(cardTimer);
       cardTimer = null;
     }
+    if (behaviorTimer) {
+      clearInterval(behaviorTimer);
+      behaviorTimer = null;
+    }
     collectDone = false;
     revealedCount = 0;
     totalCount = 0;
@@ -258,6 +262,7 @@
     behaviorCounts.keyPresses = 0;
     behaviorCounts.focusSwitches = 0;
     behaviorCounts.resizes = 0;
+    startBehaviorTracking();
     if (window.ExposedSteps && window.ExposedSteps.showStep) {
       window.ExposedSteps.showStep('step-1');
     }
@@ -382,11 +387,13 @@
 
   window.exposed.onStateChange(({ to }) => {
     if (!window.ExposedSteps) return;
-    if (to === 'collecting' && document.body.dataset.step === 'step-2') {
+    var scanPage = document.getElementById('page-scan');
+    var currentScanStep = scanPage ? scanPage.getAttribute('data-scan-step') : null;
+    if (to === 'collecting' && currentScanStep === 'step-2') {
       showScanDone();
       return;
     }
-    if (to === 'ready' && document.body.dataset.step === 'step-3') {
+    if (to === 'ready' && currentScanStep === 'step-3') {
       showRevealDone();
       return;
     }
@@ -414,6 +421,38 @@
     collectDone = true;
     updateStep5Readiness();
     maybeFinishReveal();
+  });
+
+  window.exposed.onBehaviorUpdate((updates) => {
+    if (!updates || typeof updates !== 'object') return;
+    if (window.ExposedData && Array.isArray(window.ExposedData.allDataPoints)) {
+      for (const dp of window.ExposedData.allDataPoints) {
+        const u = updates[dp.id];
+        if (u) {
+          dp.value = u.value;
+          dp.displayValue = u.displayValue;
+        }
+      }
+    }
+    if (window.ExposedData && window.ExposedData.collectResult && window.ExposedData.collectResult.modules) {
+      const behaviorPoints = window.ExposedData.collectResult.modules.behavior;
+      if (Array.isArray(behaviorPoints)) {
+        for (const dp of behaviorPoints) {
+          const u = updates[dp.id];
+          if (u) {
+            dp.value = u.value;
+            dp.displayValue = u.displayValue;
+          }
+        }
+      }
+    }
+    for (const id of Object.keys(updates)) {
+      const card = document.querySelector('article.data-card[data-id="' + id + '"]');
+      if (card) {
+        const valueEl = card.querySelector('.data-card-value');
+        if (valueEl) valueEl.textContent = updates[id].displayValue;
+      }
+    }
   });
 
   window.exposed.onAiToken((payload) => {
